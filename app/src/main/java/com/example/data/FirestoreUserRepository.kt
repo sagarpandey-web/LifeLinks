@@ -75,13 +75,25 @@ data class ChatMessageDoc(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+internal fun resolveFirestoreDatabaseId(context: Context): String {
+    val resId = context.resources.getIdentifier(
+        "firestore_database_id",
+        "string",
+        context.packageName
+    )
+    check(resId != 0) {
+        "Missing firestore_database_id string resource (firebase_applet_config.xml)."
+    }
+    return context.getString(resId)
+}
+
 class FirestoreUserRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
+            resolveFirestoreDatabaseId(context.applicationContext)
         )
     )
 

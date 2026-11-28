@@ -75,6 +75,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.AppRoutes
 import com.example.data.FirestoreUserRepository
 import com.example.data.ThemePreference
+import com.example.data.resolveFirestoreDatabaseId
 import com.example.firebase.authStateFlow
 import com.example.firebase.configureAppCheck
 import com.example.firebase.signOutFromGoogle
@@ -97,10 +98,12 @@ import com.example.ui.theme.TealAccent
 import com.example.viewmodel.AiChatViewModel
 import com.example.viewmodel.LifeLinkViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -164,8 +167,11 @@ private val topLevelDestinations = listOf(
 
 @Composable
 fun LifeLinkRoot() {
-    val auth = remember { Firebase.auth }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val context = LocalContext.current
+    val isFirebaseInitialized = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+    val auth = remember(isFirebaseInitialized) { if (isFirebaseInitialized) Firebase.auth else null }
+    val authFlow = remember(auth) { auth?.authStateFlow() ?: flowOf(null) }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
     var showSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
@@ -207,7 +213,7 @@ private fun AuthenticatedLifeLinkApp(user: FirebaseUser) {
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                val databaseId = app.getString(R.string.firestore_database_id)
+                val databaseId = resolveFirestoreDatabaseId(app)
                 val db = FirebaseFirestore.getInstance(databaseId)
                 LifeLinkViewModel(
                     firestoreRepo = FirestoreUserRepository(db),
@@ -223,7 +229,7 @@ private fun AuthenticatedLifeLinkApp(user: FirebaseUser) {
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                val databaseId = app.getString(R.string.firestore_database_id)
+                val databaseId = resolveFirestoreDatabaseId(app)
                 val db = FirebaseFirestore.getInstance(databaseId)
                 AiChatViewModel(
                     firestoreRepository = FirestoreUserRepository(db),
