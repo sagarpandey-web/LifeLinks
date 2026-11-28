@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "UserPreferencesDoc": {
+      "title": "UserPreferencesDoc",
+      "description": "Non-sensitive user preferences, saved educational bookmarks, and awareness checklist progress synced per Google-authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional non-sensitive greeting name (0-60 chars)."
+        },
+        "preferredRegion": {
+          "type": "string",
+          "enum": ["United States", "India", "United Kingdom", "Global"],
+          "description": "Preferred region for official public registries."
+        },
+        "themePreference": {
+          "type": "string",
+          "enum": ["SYSTEM", "LIGHT", "DARK"],
+          "description": "Preferred Light/Dark/System UI theme."
+        },
+        "largeTextEnabled": {
+          "type": "boolean",
+          "description": "Accessibility toggle for comfortable large reading typography."
+        },
+        "bookmarkedArticleIds": {
+          "type": "array",
+          "description": "Bounded list (max 50) of saved educational article IDs."
+        },
+        "bookmarkedCenterIds": {
+          "type": "array",
+          "description": "Bounded list (max 50) of saved verified transplant center IDs."
+        },
+        "bookmarkedNewsIds": {
+          "type": "array",
+          "description": "Bounded list (max 50) of saved organ donation awareness news IDs."
+        },
+        "completedChecklistIds": {
+          "type": "array",
+          "description": "Bounded list (max 20) of completed personal awareness checklist step IDs."
+        },
+        "feedbackSubmittedCount": {
+          "type": "integer",
+          "description": "Count of feedback notes prepared by the user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation and updates."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredRegion",
+        "themePreference",
+        "largeTextEnabled",
+        "bookmarkedArticleIds",
+        "bookmarkedCenterIds",
+        "bookmarkedNewsIds",
+        "completedChecklistIds",
+        "feedbackSubmittedCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessageDoc": {
+      "title": "ChatMessageDoc",
+      "description": "Individual message in the user's multi-turn Gemini organ donation awareness chat history.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the chat owner."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Sender role matching Gemini multi-turn history roles."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text content (1-6000 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferencesDoc" },
+      "description": "Per-user non-sensitive preferences, bookmarks, and awareness checklist progress."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessageDoc" },
+      "description": "Per-user multi-turn Gemini awareness chatbot conversation history."
+    }
+  }
+}

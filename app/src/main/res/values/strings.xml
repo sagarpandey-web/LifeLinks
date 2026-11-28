@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">LifeLink</string>
+    <string name="app_full_title">LifeLink – Organ Donation Awareness</string>
+    <string name="app_tagline">Connecting Lives, Spreading Hope.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_news">News</string>
+    <string name="nav_ai_chat">AI Guide</string>
+    <string name="nav_organs">Organs</string>
+    <string name="nav_hospitals">Centers</string>
+    <string name="nav_learn">Learn</string>
+    <string name="nav_profile">Profile</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="disclaimer_short">Educational resource only. Not medical advice, donor registration, or transplant matching.</string>
+    <string name="disclaimer_full">LifeLink is an independent educational and awareness application. It does not provide medical advice, diagnosis, emergency services, transplant matching, or official donor registration. Always consult qualified healthcare professionals and official government registries for medical or registration decisions.</string>
+    <string name="cd_app_logo">LifeLink organ donation awareness emblem</string>
+    <string name="cd_hero_banner">Connecting lives and spreading hope editorial artwork</string>
+    <string name="cd_awareness_banner">Community organ donation awareness illustration</string>
+    <string name="cd_recipient_banner">Authorized transplant care guidance illustration</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_bookmark">Toggle bookmark</string>
+    <string name="cd_open_external">Open official website</string>
+    <string name="cd_call_center">Call transplant center</string>
+    <string name="cd_theme_toggle">Toggle light or dark theme</string>
+    <string name="cd_send_message">Send message to LifeLink AI Guide</string>
+    <string name="cd_clear_chat">Clear conversation history</string>
+</resources>

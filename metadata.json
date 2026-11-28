@@ -1,0 +1,6 @@
+{
+  "name": "LifeLink",
+  "description": "LifeLink – Organ Donation Awareness: a modern healthcare education app offering verified organ donation facts, organ guides, recipient support resources, and authorized transplant center directories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

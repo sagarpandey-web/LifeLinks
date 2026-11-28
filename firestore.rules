@@ -1,0 +1,155 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core security helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedStringList(val, maxLen) {
+      return val is list &&
+             val.size() <= maxLen &&
+             (val.size() == 0 || (val[0] is string && val[0].size() <= 100));
+    }
+
+    // Validation blueprint for /users/{userId}
+    function isValidUserPreferences(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() <= 60 &&
+             data.preferredRegion is string &&
+             data.preferredRegion in ['United States', 'India', 'United Kingdom', 'Global'] &&
+             data.themePreference is string &&
+             data.themePreference in ['SYSTEM', 'LIGHT', 'DARK'] &&
+             data.largeTextEnabled is bool &&
+             isBoundedStringList(data.bookmarkedArticleIds, 50) &&
+             isBoundedStringList(data.bookmarkedCenterIds, 50) &&
+             isBoundedStringList(data.bookmarkedNewsIds, 50) &&
+             isBoundedStringList(data.completedChecklistIds, 20) &&
+             data.feedbackSubmittedCount is int &&
+             data.feedbackSubmittedCount >= 0 &&
+             data.feedbackSubmittedCount <= 1000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // Validation blueprint for /users/{userId}/chatMessages/{messageId}
+    function isValidChatMessage(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.userId.size() <= 128 &&
+             data.role is string &&
+             data.role in ['user', 'model'] &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 6000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    // User preferences & bookmarks document
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll([
+                         'userId',
+                         'displayName',
+                         'preferredRegion',
+                         'themePreference',
+                         'largeTextEnabled',
+                         'bookmarkedArticleIds',
+                         'bookmarkedCenterIds',
+                         'bookmarkedNewsIds',
+                         'completedChecklistIds',
+                         'feedbackSubmittedCount',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'displayName',
+                         'preferredRegion',
+                         'themePreference',
+                         'largeTextEnabled',
+                         'bookmarkedArticleIds',
+                         'bookmarkedCenterIds',
+                         'bookmarkedNewsIds',
+                         'completedChecklistIds',
+                         'feedbackSubmittedCount',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       isValidUserPreferences(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserPreferences(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName',
+                         'preferredRegion',
+                         'themePreference',
+                         'largeTextEnabled',
+                         'bookmarkedArticleIds',
+                         'bookmarkedCenterIds',
+                         'bookmarkedNewsIds',
+                         'completedChecklistIds',
+                         'feedbackSubmittedCount',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+      // Multi-turn Gemini chat message subcollection (append-only, owner-scoped)
+      match /chatMessages/{messageId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'role', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'role', 'text', 'createdAt']) &&
+                         isValidChatMessage(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(messageId) && isOwner(userId);
+      }
+    }
+  }
+}
