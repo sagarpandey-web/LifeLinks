@@ -172,7 +172,14 @@ fun LifeLinkRoot() {
     val auth = remember(isFirebaseInitialized) { if (isFirebaseInitialized) Firebase.auth else null }
     val authFlow = remember(auth) { auth?.authStateFlow() ?: flowOf(null) }
     val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
+    var isGuestMode by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
+
+    LaunchedEffect(currentUser) {
+        if (currentUser != null) {
+            isGuestMode = false
+        }
+    }
 
     LaunchedEffect(Unit) {
         delay(1500L)
@@ -181,13 +188,21 @@ fun LifeLinkRoot() {
 
     Box(modifier = Modifier.fillMaxSize()) {
         val user = currentUser
-        if (user == null) {
+        if (user == null && !isGuestMode) {
             LifeLinkTheme(darkTheme = true) {
-                AuthScreen(onAuthSuccess = {})
+                AuthScreen(
+                    onAuthSuccess = { isGuestMode = false },
+                    onContinueAsGuest = { isGuestMode = true }
+                )
             }
         } else {
-            key(user.uid) {
-                AuthenticatedLifeLinkApp(user = user)
+            val sessionKey = user?.uid ?: "guest"
+            key(sessionKey) {
+                AuthenticatedLifeLinkApp(
+                    user = user,
+                    isFirebaseInitialized = isFirebaseInitialized,
+                    onExitGuestToSignIn = { isGuestMode = false }
+                )
             }
         }
 
@@ -204,19 +219,29 @@ fun LifeLinkRoot() {
 }
 
 @Composable
-private fun AuthenticatedLifeLinkApp(user: FirebaseUser) {
-    val uid = user.uid
-    val defaultName = user.displayName?.trim().orEmpty()
+private fun AuthenticatedLifeLinkApp(
+    user: FirebaseUser?,
+    isFirebaseInitialized: Boolean,
+    onExitGuestToSignIn: () -> Unit
+) {
+    val uid = user?.uid
+    val isGuest = uid == null
+    val sessionKey = uid ?: "guest"
+    val defaultName = user?.displayName?.trim().orEmpty().ifBlank { if (isGuest) "Guest" else "" }
 
     val lifeLinkViewModel: LifeLinkViewModel = viewModel(
-        key = "lifelink_$uid",
+        key = "lifelink_$sessionKey",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val databaseId = resolveFirestoreDatabaseId(app)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val repo = if (uid != null && isFirebaseInitialized) {
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    val databaseId = resolveFirestoreDatabaseId(app)
+                    FirestoreUserRepository(FirebaseFirestore.getInstance(databaseId))
+                } else {
+                    null
+                }
                 LifeLinkViewModel(
-                    firestoreRepo = FirestoreUserRepository(db),
+                    firestoreRepo = repo,
                     currentUserId = uid,
                     googleDisplayName = defaultName
                 )
@@ -225,15 +250,20 @@ private fun AuthenticatedLifeLinkApp(user: FirebaseUser) {
     )
 
     val aiChatViewModel: AiChatViewModel = viewModel(
-        key = "aichat_$uid",
+        key = "aichat_$sessionKey",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val databaseId = resolveFirestoreDatabaseId(app)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val repo = if (uid != null && isFirebaseInitialized) {
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    val databaseId = resolveFirestoreDatabaseId(app)
+                    FirestoreUserRepository(FirebaseFirestore.getInstance(databaseId))
+                } else {
+                    null
+                }
                 AiChatViewModel(
-                    firestoreRepository = FirestoreUserRepository(db),
-                    currentUserId = uid
+                    firestoreRepository = repo,
+                    currentUserId = uid,
+                    isFirebaseConfigured = isFirebaseInitialized
                 )
             }
         }
@@ -451,7 +481,8 @@ private fun AuthenticatedLifeLinkApp(user: FirebaseUser) {
                             composable(AppRoutes.PROFILE) {
                                 ProfileScreen(
                                     uiState = uiState,
-                                    userEmail = user.email,
+                                    userEmail = user?.email,
+                                    isGuest = isGuest,
                                     onSetThemePreference = lifeLinkViewModel::setThemePreference,
                                     onSetDisplayName = lifeLinkViewModel::setDisplayName,
                                     onSetPreferredRegion = lifeLinkViewModel::setPreferredRegion,
@@ -462,10 +493,14 @@ private fun AuthenticatedLifeLinkApp(user: FirebaseUser) {
                                     onOpenContactFeedback = { navController.navigate(AppRoutes.CONTACT_FEEDBACK) },
                                     onResetPreferences = lifeLinkViewModel::resetCloudPreferences,
                                     onSignOut = {
-                                        signOutFromGoogle(
-                                            credentialManager = credentialManager,
-                                            scope = scope
-                                        )
+                                        if (isGuest) {
+                                            onExitGuestToSignIn()
+                                        } else {
+                                            signOutFromGoogle(
+                                                credentialManager = credentialManager,
+                                                scope = scope
+                                            )
+                                        }
                                     }
                                 )
                             }

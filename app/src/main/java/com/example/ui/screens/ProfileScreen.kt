@@ -25,9 +25,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -90,6 +92,7 @@ import com.example.viewmodel.LifeLinkUiState
 fun ProfileScreen(
     uiState: LifeLinkUiState,
     userEmail: String?,
+    isGuest: Boolean,
     onSetThemePreference: (ThemePreference) -> Unit,
     onSetDisplayName: (String) -> Unit,
     onSetPreferredRegion: (String) -> Unit,
@@ -129,7 +132,11 @@ fun ProfileScreen(
             item {
                 SectionHeader(
                     title = "Profile & Preferences",
-                    subtitle = "Signed in with Google • Synced via Firestore"
+                    subtitle = if (isGuest) {
+                        "Guest Mode • Local session on this device"
+                    } else {
+                        "Signed in with Google • Synced via Firestore"
+                    }
                 )
             }
 
@@ -167,7 +174,7 @@ fun ProfileScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = prefs.displayName.ifBlank { "LifeLink Member" },
+                                    text = prefs.displayName.ifBlank { if (isGuest) "Guest Visitor" else "LifeLink Member" },
                                     style = MaterialTheme.typography.titleLarge,
                                     color = Color.White,
                                     maxLines = 1,
@@ -188,13 +195,13 @@ fun ProfileScreen(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.CloudDone,
+                                        imageVector = if (isGuest) Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,
                                         contentDescription = null,
                                         tint = TealLuminous,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = "Google Account Connected",
+                                        text = if (isGuest) "Guest Mode (Local Session)" else "Google Account Connected",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TealLuminous
                                     )
@@ -212,22 +219,44 @@ fun ProfileScreen(
                             }
                         }
 
-                        OutlinedButton(
-                            onClick = { showSignOutDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("profile_sign_out_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sign Out")
+                        if (isGuest) {
+                            Button(
+                                onClick = onSignOut,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = TealAccent,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile_guest_sign_in_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Login,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Sign in with Google")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { showSignOutDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile_sign_out_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Sign Out")
+                            }
                         }
                     }
                 }
@@ -251,7 +280,7 @@ fun ProfileScreen(
                         ) {
                             Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = TealAccent)
                             Text(
-                                text = "Synced Bookmarks",
+                                text = if (isGuest) "Saved Bookmarks (This Session)" else "Synced Bookmarks",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )

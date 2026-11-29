@@ -45,10 +45,13 @@ data class LifeLinkUiState(
 )
 
 class LifeLinkViewModel(
-    private val firestoreRepo: FirestoreUserRepository,
-    private val currentUserId: String,
+    private val firestoreRepo: FirestoreUserRepository?,
+    private val currentUserId: String?,
     private val googleDisplayName: String
 ) : ViewModel() {
+
+    private val isGuestMode: Boolean
+        get() = firestoreRepo == null || currentUserId.isNullOrBlank()
 
     private val _homeSearchQuery = MutableStateFlow("")
     private val _selectedOrganFilter = MutableStateFlow<OrganDonationType?>(null)
@@ -59,6 +62,9 @@ class LifeLinkViewModel(
     private val _educationSearchQuery = MutableStateFlow("")
     private val _selectedEducationTab = MutableStateFlow(0)
     private val _syncError = MutableStateFlow<String?>(null)
+    private val _localGuestPreferences = MutableStateFlow(
+        UserPreferences(displayName = googleDisplayName.ifBlank { "Guest" })
+    )
 
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
@@ -70,25 +76,29 @@ class LifeLinkViewModel(
     val pendingAiPrompt: StateFlow<String?> = _pendingAiPrompt.asStateFlow()
 
     private val preferencesFlow: StateFlow<UserPreferences> =
-        firestoreRepo.observeUserPreferences(currentUserId)
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                Log.w(TAG, "Error observing synced preferences", rootError)
-                _syncError.value = rootError.message ?: "Unable to sync cloud preferences"
-                emit(UserPreferences(displayName = googleDisplayName))
-            }
-            .combine(_syncError) { docPrefs, _ ->
-                docPrefs ?: UserPreferences(displayName = googleDisplayName)
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000L),
-                initialValue = UserPreferences(displayName = googleDisplayName)
-            )
+        if (firestoreRepo != null && !currentUserId.isNullOrBlank()) {
+            firestoreRepo.observeUserPreferences(currentUserId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    Log.w(TAG, "Error observing synced preferences", rootError)
+                    _syncError.value = rootError.message ?: "Unable to sync cloud preferences"
+                    emit(UserPreferences(displayName = googleDisplayName))
+                }
+                .combine(_syncError) { docPrefs, _ ->
+                    docPrefs ?: UserPreferences(displayName = googleDisplayName)
+                }
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5_000L),
+                    initialValue = UserPreferences(displayName = googleDisplayName)
+                )
+        } else {
+            _localGuestPreferences.asStateFlow()
+        }
 
     val uiState: StateFlow<LifeLinkUiState> = combine(
         preferencesFlow,
@@ -133,11 +143,15 @@ class LifeLinkViewModel(
     )
 
     init {
-        viewModelScope.launch {
-            val result = firestoreRepo.ensureUserDocument(currentUserId, googleDisplayName)
-            if (result.isFailure) {
-                val msg = result.exceptionOrNull()?.localizedMessage ?: "Cloud profile initialization failed"
-                _syncError.value = msg
+        val repo = firestoreRepo
+        val uid = currentUserId
+        if (repo != null && !uid.isNullOrBlank()) {
+            viewModelScope.launch {
+                val result = repo.ensureUserDocument(uid, googleDisplayName)
+                if (result.isFailure) {
+                    val msg = result.exceptionOrNull()?.localizedMessage ?: "Cloud profile initialization failed"
+                    _syncError.value = msg
+                }
             }
         }
     }
@@ -196,8 +210,9 @@ class LifeLinkViewModel(
     }
 
     fun setThemePreference(preference: ThemePreference) {
-        updateField(
+        updatePreference(
             fields = mapOf("themePreference" to preference.name),
+            localUpdater = { it.copy(themePreference = preference) },
             successToast = "Theme updated to ${preference.label}"
         )
     }
@@ -209,23 +224,26 @@ class LifeLinkViewModel(
 
     fun setDisplayName(name: String) {
         val safeName = name.trim().take(60)
-        updateField(
+        updatePreference(
             fields = mapOf("displayName" to safeName),
-            successToast = if (safeName.isBlank()) "Display name cleared" else "Display name synced to cloud"
+            localUpdater = { it.copy(displayName = safeName) },
+            successToast = if (safeName.isBlank()) "Display name cleared" else if (isGuestMode) "Display name updated locally" else "Display name synced to cloud"
         )
     }
 
     fun setPreferredRegion(region: String) {
         if (!VerifiedContentRepository.availableRegions.contains(region)) return
-        updateField(
+        updatePreference(
             fields = mapOf("preferredRegion" to region),
+            localUpdater = { it.copy(preferredRegion = region) },
             successToast = "Preferred registry region set to $region"
         )
     }
 
     fun setLargeTextEnabled(enabled: Boolean) {
-        updateField(
+        updatePreference(
             fields = mapOf("largeTextEnabled" to enabled),
+            localUpdater = { it.copy(largeTextEnabled = enabled) },
             successToast = if (enabled) "Large comfortable text enabled" else "Standard text size enabled"
         )
     }
@@ -239,9 +257,10 @@ class LifeLinkViewModel(
             if (current.size < 50) current.add(articleId)
             true
         }
-        updateField(
+        updatePreference(
             fields = mapOf("bookmarkedArticleIds" to current.toList()),
-            successToast = if (added) "Article saved to your account" else "Removed from saved articles"
+            localUpdater = { it.copy(bookmarkedArticleIds = current.toSet()) },
+            successToast = if (added) "Article saved" else "Removed from saved articles"
         )
     }
 
@@ -254,9 +273,10 @@ class LifeLinkViewModel(
             if (current.size < 50) current.add(centerId)
             true
         }
-        updateField(
+        updatePreference(
             fields = mapOf("bookmarkedCenterIds" to current.toList()),
-            successToast = if (added) "Transplant center saved to your account" else "Removed from saved centers"
+            localUpdater = { it.copy(bookmarkedCenterIds = current.toSet()) },
+            successToast = if (added) "Transplant center saved" else "Removed from saved centers"
         )
     }
 
@@ -269,9 +289,10 @@ class LifeLinkViewModel(
             if (current.size < 50) current.add(newsId)
             true
         }
-        updateField(
+        updatePreference(
             fields = mapOf("bookmarkedNewsIds" to current.toList()),
-            successToast = if (added) "News story saved to your account" else "Removed from saved stories"
+            localUpdater = { it.copy(bookmarkedNewsIds = current.toSet()) },
+            successToast = if (added) "News story saved" else "Removed from saved stories"
         )
     }
 
@@ -284,23 +305,32 @@ class LifeLinkViewModel(
             if (current.size < 20) current.add(itemId)
             true
         }
-        updateField(
+        updatePreference(
             fields = mapOf("completedChecklistIds" to current.toList()),
+            localUpdater = { it.copy(completedChecklistIds = current.toSet()) },
             successToast = if (completed) "Awareness step saved" else null
         )
     }
 
     fun recordFeedbackLocally() {
-        val nextCount = (preferencesFlow.value.feedbackSubmittedCount + 1).coerceAtMost(1000).toLong()
-        updateField(
-            fields = mapOf("feedbackSubmittedCount" to nextCount),
+        val nextCount = (preferencesFlow.value.feedbackSubmittedCount + 1).coerceAtMost(1000)
+        updatePreference(
+            fields = mapOf("feedbackSubmittedCount" to nextCount.toLong()),
+            localUpdater = { it.copy(feedbackSubmittedCount = nextCount) },
             successToast = "Thank you! Your feedback has been prepared."
         )
     }
 
     fun resetCloudPreferences() {
+        val repo = firestoreRepo
+        val uid = currentUserId
+        if (repo == null || uid.isNullOrBlank()) {
+            _localGuestPreferences.value = UserPreferences(displayName = "Guest")
+            emitToast("Local guest preferences and bookmarks reset")
+            return
+        }
         viewModelScope.launch {
-            val result = firestoreRepo.resetUserPreferences(currentUserId, googleDisplayName)
+            val result = repo.resetUserPreferences(uid, googleDisplayName)
             if (result.isSuccess) {
                 emitToast("Synced preferences and bookmarks reset")
             } else {
@@ -309,9 +339,20 @@ class LifeLinkViewModel(
         }
     }
 
-    private fun updateField(fields: Map<String, Any>, successToast: String?) {
+    private fun updatePreference(
+        fields: Map<String, Any>,
+        localUpdater: (UserPreferences) -> UserPreferences,
+        successToast: String?
+    ) {
+        val repo = firestoreRepo
+        val uid = currentUserId
+        if (repo == null || uid.isNullOrBlank()) {
+            _localGuestPreferences.value = localUpdater(_localGuestPreferences.value)
+            if (successToast != null) emitToast(successToast)
+            return
+        }
         viewModelScope.launch {
-            val result = firestoreRepo.updatePreferencesFields(currentUserId, fields)
+            val result = repo.updatePreferencesFields(uid, fields)
             if (result.isSuccess) {
                 if (successToast != null) emitToast(successToast)
             } else {

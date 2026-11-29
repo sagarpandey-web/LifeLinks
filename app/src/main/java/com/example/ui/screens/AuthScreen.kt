@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,6 +35,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +70,8 @@ import com.example.ui.theme.TealLuminous
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onContinueAsGuest: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -234,7 +237,8 @@ fun AuthScreen(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.White,
                     contentColor = NavyPrimary,
-                    disabledContainerColor = Color.White.copy(alpha = 0.7f)
+                    disabledContainerColor = Color.White.copy(alpha = 0.7f),
+                    disabledContentColor = NavyPrimary.copy(alpha = 0.65f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -250,13 +254,14 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = if (isCheckingSession) "Checking session..." else "Signing in...",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NavyPrimary
                     )
                 } else {
                     Surface(
                         modifier = Modifier.size(26.dp),
                         shape = CircleShape,
-                        color = TealAccent.copy(alpha = 0.16f)
+                        color = TealAccent.copy(alpha = 0.18f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
@@ -271,9 +276,40 @@ fun AuthScreen(
                     Text(
                         text = stringResource(R.string.sign_in_with_google),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        color = NavyPrimary,
+                        fontWeight = FontWeight.Bold
                     )
                 }
+            }
+
+            // Guest Mode Option (Local Session — no Firebase account required)
+            OutlinedButton(
+                onClick = onContinueAsGuest,
+                enabled = !isLoading,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.2.dp, TealLuminous.copy(alpha = 0.7f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.White.copy(alpha = 0.06f),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("sign_in_as_guest_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PersonOutline,
+                    contentDescription = null,
+                    tint = TealLuminous,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.continue_as_guest),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
             // Privacy & Non-Medical Note

@@ -10,6 +10,7 @@
     <string name="nav_learn">Learn</string>
     <string name="nav_profile">Profile</string>
     <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="continue_as_guest">Sign in as Guest</string>
     <string name="disclaimer_short">Educational resource only. Not medical advice, donor registration, or transplant matching.</string>
     <string name="disclaimer_full">LifeLink is an independent educational and awareness application. It does not provide medical advice, diagnosis, emergency services, transplant matching, or official donor registration. Always consult qualified healthcare professionals and official government registries for medical or registration decisions.</string>
     <string name="cd_app_logo">LifeLink organ donation awareness emblem</string>
